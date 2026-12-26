@@ -16,16 +16,15 @@ Questa guida spiega passo passo come configurare **Supabase**, **Google OAuth**,
    - `Project URL` (es. `https://abcdef.supabase.co`)
    - `anon / public key` (non serve e **non** va mai esposta la `service_role` key nel frontend).
 
-### Configurare Google OAuth su Supabase
+### Accesso con Email e Password su Supabase
 
-1. Vai su [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
-2. Tipo applicazione: **Web application**.
-3. In **Authorized redirect URIs** inserisci il callback di Supabase:
-   `https://<TUO_PROJECT_REF>.supabase.co/auth/v1/callback`
-4. Copia **Client ID** e **Client Secret** in Supabase: **Authentication → Providers → Google**, abilita Google e salva.
-5. In Supabase **Authentication → URL Configuration**:
+1. Su Supabase vai su **Authentication → Providers → Email** e verifica che sia abilitato (di default è già attivo).
+2. *(Facoltativo, per uso personale veloce)*: se non vuoi dover cliccare sul link di conferma email ad ogni registrazione, puoi disattivare **Confirm email** nelle impostazioni di Email.
+3. In Supabase **Authentication → URL Configuration**:
    - **Site URL**: `https://<tuo-sito>.netlify.app`
    - **Redirect URLs**: aggiungi `https://<tuo-sito>.netlify.app/**` e (per sviluppo locale) `http://localhost:3000/**`.
+
+*(Quando vorrai in futuro, potrai riattivare Google OAuth dallo stesso pannello di Supabase senza cambiare database o API.)*
 
 ---
 

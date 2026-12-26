@@ -71,6 +71,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const [activeTab, setActiveTab] = useState<AppTab>('oggi');
@@ -268,21 +269,70 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [user, todayState, loadToday]);
 
-  async function handleGoogleLogin() {
+  function translateAuthError(message: string): string {
+    const lower = message.toLowerCase();
+    if (lower.includes('invalid login credentials')) {
+      return 'Email o password non corretti.';
+    }
+    if (lower.includes('email not confirmed')) {
+      return 'Conferma prima la tua email tramite il link che ti abbiamo inviato.';
+    }
+    if (lower.includes('user already registered') || lower.includes('already exists')) {
+      return 'Esiste già un account con questa email. Prova ad accedere.';
+    }
+    if (lower.includes('password should be at least')) {
+      return 'La password deve contenere almeno 6 caratteri.';
+    }
+    if (lower.includes('rate limit') || lower.includes('too many requests')) {
+      return 'Troppi tentativi ravvicinati. Attendi qualche minuto e riprova.';
+    }
+    return message || 'Errore di autenticazione. Riprova.';
+  }
+
+  async function handleEmailSignIn(email: string, password: string) {
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setAuthLoading(true);
     setAuthError(null);
+    setAuthNotice(null);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } catch (err) {
+      setAuthError(
+        translateAuthError(err instanceof Error ? err.message : 'Impossibile effettuare l’accesso.')
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleEmailSignUp(email: string, password: string, name: string) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
         options: {
-          redirectTo: window.location.origin,
+          emailRedirectTo: window.location.origin,
+          ...(name ? { data: { full_name: name } } : {}),
         },
       });
       if (error) throw error;
+      if (!data.session) {
+        setAuthNotice(
+          'Account creato. Controlla la tua email per confermare la registrazione prima di accedere.'
+        );
+      }
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Impossibile avviare l’accesso con Google.');
+      setAuthError(
+        translateAuthError(err instanceof Error ? err.message : 'Impossibile completare la registrazione.')
+      );
+    } finally {
       setAuthLoading(false);
     }
   }
@@ -411,9 +461,15 @@ export default function App() {
         supabaseConfigured={isSupabaseConfigured}
         isLoading={authLoading}
         error={authError}
+        notice={authNotice}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        onGoogleLogin={() => void handleGoogleLogin()}
+        onClearMessages={() => {
+          setAuthError(null);
+          setAuthNotice(null);
+        }}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailSignUp={handleEmailSignUp}
         onEnterLocalMode={handleEnterLocalMode}
       />
     );
