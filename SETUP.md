@@ -33,7 +33,7 @@ Questa guida spiega passo passo come configurare **Supabase**, **Google OAuth**,
 1. Crea un **Web Service** su [render.com](https://render.com) collegando questo repository (oppure importa `render.yaml`).
 2. Impostazioni consigliate:
    - **Runtime**: Node
-   - **Build Command**: `npm ci && npm run build`
+   - **Build Command**: `npm install --include=dev && npm run build`
    - **Start Command**: `node dist/server.js`
    - **Health Check Path**: `/api/health`
 3. Variabili d'ambiente su Render (**Environment**):
