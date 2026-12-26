@@ -1,0 +1,6 @@
+{
+  "name": "Quanto bevo?",
+  "description": "Tracker personale minimal per registrare l'acqua bevuta ogni giorno e il consumo dei pod Air Up.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
