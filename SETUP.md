@@ -12,7 +12,8 @@ Questa guida spiega passo passo come configurare **Supabase**, **Google OAuth**,
    - Abilita **Row Level Security (RLS)** su tutte le tabelle (ogni utente accede solo ai propri dati).
    - Crea il trigger automatico per il fuso orario `Europe/Rome` e il primo pod alla registrazione.
    - Crea la funzione atomica `change_active_pod` per cambiare pod senza perdere lo storico.
-3. Annota da **Project Settings → API**:
+3. Esegui nello stesso modo anche `supabase/migrations/002_features.sql` per attivare le funzioni estese (obiettivi e bottoni rapidi personalizzati, note giornaliere, scorta pod, valutazioni e statistiche per gusto, riapertura pod ed eliminazione account).
+4. Annota da **Project Settings → API**:
    - `Project URL` (es. `https://abcdef.supabase.co`)
    - `anon / public key` (non serve e **non** va mai esposta la `service_role` key nel frontend).
 

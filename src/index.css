@@ -51,3 +51,19 @@
 .animate-qb-fade-up {
   animation: qb-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+@keyframes qb-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-qb-pop {
+  animation: qb-pop 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}

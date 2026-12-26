@@ -14,10 +14,28 @@ const timeFormatter = new Intl.DateTimeFormat('it-IT', {
   hour12: false,
 });
 
+const hourMinutePartsFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ROME_TIMEZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 const shortDateFormatter = new Intl.DateTimeFormat('it-IT', {
   timeZone: ROME_TIMEZONE,
   day: 'numeric',
   month: 'short',
+});
+
+const weekdayShortFormatter = new Intl.DateTimeFormat('it-IT', {
+  timeZone: ROME_TIMEZONE,
+  weekday: 'short',
+});
+
+const monthLabelFormatter = new Intl.DateTimeFormat('it-IT', {
+  timeZone: ROME_TIMEZONE,
+  month: 'long',
+  year: 'numeric',
 });
 
 const fullDateFormatter = new Intl.DateTimeFormat('it-IT', {
@@ -81,6 +99,49 @@ export function shiftDateKey(dateKey: string, deltaDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+/**
+ * Costruisce un timestamp ISO UTC esatto corrispondente a una data locale YYYY-MM-DD
+ * e a un orario HH:mm nel fuso Europe/Rome (gestendo CET/CEST).
+ */
+export function buildRomeTimestamp(dateKey: string, timeHHmm: string): string {
+  if (!isValidDateKey(dateKey)) {
+    throw new Error('Data non valida');
+  }
+  const match = /^(\d{2}):(\d{2})$/.exec(timeHHmm.trim());
+  if (!match) {
+    throw new Error('Orario non valido (usa formato HH:mm).');
+  }
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    throw new Error('Orario non valido.');
+  }
+
+  const [year, month, day] = dateKey.split('-').map(Number);
+  // Stima iniziale in UTC, poi calcola lo scostamento effettivo in Europe/Rome (gestisce cambio ora legale)
+  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0);
+  const probeDate = new Date(utcGuess);
+  const romeKey = toRomeDateKey(probeDate);
+  const romeHm = hourMinutePartsFormatter.format(probeDate);
+  const [ry, rm, rd] = romeKey.split('-').map(Number);
+  const [rh, rmin] = romeHm.split(':').map(Number);
+  const romeAsUtc = Date.UTC(ry, rm - 1, rd, rh, rmin, 0);
+  const offsetMs = romeAsUtc - utcGuess;
+  return new Date(utcGuess - offsetMs).toISOString();
+}
+
+export function getRomeTimeHHmm(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '12:00';
+  return hourMinutePartsFormatter.format(date);
+}
+
+export function getRomeCurrentHourFloat(now: Date = new Date()): number {
+  const hm = hourMinutePartsFormatter.format(now);
+  const [h, m] = hm.split(':').map(Number);
+  return h + m / 60;
+}
+
 export function formatRomeTime(isoString: string): string {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return '--:--';
@@ -101,6 +162,19 @@ export function formatRomeShortDate(isoOrDateKey: string): string {
   return shortDateFormatter.format(date);
 }
 
+export function formatRomeWeekdayShort(dateKey: string): string {
+  const date = new Date(`${dateKey}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return '';
+  const w = weekdayShortFormatter.format(date).replace('.', '');
+  return w.charAt(0).toUpperCase() + w.slice(1, 3);
+}
+
+export function formatRomeMonthHeading(year: number, monthIndex0: number): string {
+  const date = new Date(Date.UTC(year, monthIndex0, 15, 12, 0, 0));
+  const raw = monthLabelFormatter.format(date);
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 export function formatRomeDayHeading(dateKey: string, todayKey = toRomeDateKey()): string {
   if (dateKey === todayKey) return 'Oggi';
   if (dateKey === shiftDateKey(todayKey, -1)) return 'Ieri';
@@ -110,9 +184,6 @@ export function formatRomeDayHeading(dateKey: string, todayKey = toRomeDateKey()
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
-/**
- * Formatta la durata in ore in italiano naturale e leggibile.
- */
 export function formatDurationIt(hours: number): string {
   if (!Number.isFinite(hours) || hours <= 0) return 'Appena iniziato';
   const totalMinutes = Math.round(hours * 60);

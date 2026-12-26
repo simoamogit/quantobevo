@@ -11,6 +11,7 @@ interface LoginViewProps {
   onClearMessages: () => void;
   onEmailSignIn: (email: string, password: string) => Promise<void>;
   onEmailSignUp: (email: string, password: string, name: string) => Promise<void>;
+  onResetPassword: (email: string) => Promise<void>;
   onEnterLocalMode: () => void;
 }
 
@@ -24,9 +25,10 @@ export function LoginView({
   onClearMessages,
   onEmailSignIn,
   onEmailSignUp,
+  onResetPassword,
   onEnterLocalMode,
 }: LoginViewProps) {
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'reset'>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,7 +37,7 @@ export function LoginView({
 
   const displayError = localError || error;
 
-  function switchMode(next: 'signin' | 'signup') {
+  function switchMode(next: 'signin' | 'signup' | 'reset') {
     setAuthMode(next);
     setLocalError(null);
     onClearMessages();
@@ -51,6 +53,11 @@ export function LoginView({
     const cleanEmail = email.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setLocalError('Inserisci un indirizzo email valido.');
+      return;
+    }
+
+    if (authMode === 'reset') {
+      await onResetPassword(cleanEmail);
       return;
     }
 
@@ -127,40 +134,48 @@ export function LoginView({
           {/* Right email/password auth card */}
           <div className="lg:col-span-5">
             <div className="rounded-3xl bg-white dark:bg-[#111923] border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-sm">
-              <div className="flex items-center gap-1 p-1 mb-6 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => switchMode('signin')}
-                  className={`flex-1 min-h-[38px] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                    authMode === 'signin'
-                      ? 'bg-white dark:bg-[#111923] text-slate-900 dark:text-slate-50 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  Accedi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchMode('signup')}
-                  className={`flex-1 min-h-[38px] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                    authMode === 'signup'
-                      ? 'bg-white dark:bg-[#111923] text-slate-900 dark:text-slate-50 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  Registrati
-                </button>
-              </div>
+              {authMode !== 'reset' && (
+                <div className="flex items-center gap-1 p-1 mb-6 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className={`flex-1 min-h-[38px] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                      authMode === 'signin'
+                        ? 'bg-white dark:bg-[#111923] text-slate-900 dark:text-slate-50 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    Accedi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className={`flex-1 min-h-[38px] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                      authMode === 'signup'
+                        ? 'bg-white dark:bg-[#111923] text-slate-900 dark:text-slate-50 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    Registrati
+                  </button>
+                </div>
+              )}
 
               <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                {authMode === 'signin' ? 'Bentornato' : 'Crea il tuo account'}
+                {authMode === 'signin'
+                  ? 'Bentornato'
+                  : authMode === 'signup'
+                    ? 'Crea il tuo account'
+                    : 'Recupera password'}
               </h2>
               <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-                {supabaseConfigured
-                  ? authMode === 'signin'
+                {!supabaseConfigured
+                  ? 'Collega Supabase per attivare l’accesso con email e password.'
+                  : authMode === 'signin'
                     ? 'Accedi con email e password per ritrovare i tuoi dati.'
-                    : 'I tuoi dati restano privati e salvati sul cloud Supabase.'
-                  : 'Collega Supabase per attivare l’accesso con email e password.'}
+                    : authMode === 'signup'
+                      ? 'I tuoi dati restano privati e salvati sul cloud Supabase.'
+                      : 'Ti invieremo un link per impostare una nuova password.'}
               </p>
 
               {displayError && (
@@ -226,39 +241,52 @@ export function LoginView({
                   />
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="auth-password"
-                    className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-                  >
-                    Password
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="auth-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
-                      required
-                      disabled={!supabaseConfigured || isLoading}
-                      placeholder="Almeno 6 caratteri"
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (localError) setLocalError(null);
-                      }}
-                      className="w-full min-h-[46px] pl-3.5 pr-12 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:opacity-60"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      disabled={!supabaseConfigured}
-                      aria-label={showPassword ? 'Nascondi password' : 'Mostra password'}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 disabled:opacity-40"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                {authMode !== 'reset' && (
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        Password
+                      </label>
+                      {authMode === 'signin' && supabaseConfigured && (
+                        <button
+                          type="button"
+                          onClick={() => switchMode('reset')}
+                          className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline underline-offset-2"
+                        >
+                          Password dimenticata?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                        required
+                        disabled={!supabaseConfigured || isLoading}
+                        placeholder="Almeno 6 caratteri"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (localError) setLocalError(null);
+                        }}
+                        className="w-full min-h-[46px] pl-3.5 pr-12 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:opacity-60"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        disabled={!supabaseConfigured}
+                        aria-label={showPassword ? 'Nascondi password' : 'Mostra password'}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 disabled:opacity-40"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <button
                   type="submit"
@@ -272,11 +300,25 @@ export function LoginView({
                   {isLoading
                     ? authMode === 'signin'
                       ? 'Accesso in corso…'
-                      : 'Registrazione in corso…'
+                      : authMode === 'signup'
+                        ? 'Registrazione in corso…'
+                        : 'Invio link…'
                     : authMode === 'signin'
                       ? 'Accedi'
-                      : 'Crea account'}
+                      : authMode === 'signup'
+                        ? 'Crea account'
+                        : 'Invia link di recupero'}
                 </button>
+
+                {authMode === 'reset' && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className="w-full min-h-[42px] px-4 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    Torna all’accesso
+                  </button>
+                )}
               </form>
 
               {!supabaseConfigured && (

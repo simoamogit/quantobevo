@@ -1,4 +1,4 @@
-import { CalendarDays, Droplets, LogOut, Moon, Sun, Wind } from 'lucide-react';
+import { CalendarDays, Droplets, LogOut, Moon, Settings, Sun, Wind } from 'lucide-react';
 import type { AppTab, AuthUser } from '../types';
 
 interface AppHeaderProps {
@@ -14,6 +14,7 @@ const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof Droplets }> = [
   { id: 'oggi', label: 'Oggi', icon: Droplets },
   { id: 'storico', label: 'Storico', icon: CalendarDays },
   { id: 'pod', label: 'Pod', icon: Wind },
+  { id: 'impostazioni', label: 'Impostazioni', icon: Settings },
 ];
 
 export function AppHeader({
@@ -97,7 +98,7 @@ export function AppHeader({
         aria-label="Navigazione mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#0F1720]/95 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-3 h-14">
+        <div className="grid grid-cols-4 h-14">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
