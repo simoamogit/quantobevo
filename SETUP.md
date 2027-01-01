@@ -60,8 +60,31 @@ Questa guida spiega passo passo come configurare **Supabase**, **Google OAuth**,
 
 ---
 
-## 4. Sviluppo e anteprima locale
+## 4. Sviluppo e anteprima locale (App Web)
 
-- Copia `.env.example` in `.env` e inserisci i valori di Supabase.
-- Lascia `VITE_API_URL=""` quando esegui frontend e backend insieme sullo stesso server Express (`npm run dev`).
-- Se le variabili Supabase non sono ancora configurate, la schermata iniziale offre la **modalità locale** (salvataggio nel browser, nessun dato fittizio precaricato) per provare immediatamente tutte le funzioni dell'app.
+1. Copia `.env.example` in `.env` e inserisci i valori di Supabase.
+   - Lascia `VITE_API_URL=""` quando esegui frontend e backend insieme sullo stesso server Express (`npm run dev`).
+   - Se le variabili Supabase non sono ancora configurate, la schermata iniziale offre la **modalità locale** (salvataggio nel browser, nessun dato fittizio precaricato) per provare immediatamente tutte le funzioni dell'app.
+
+### Linux (bash)
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
+*(Per verificare la build di produzione in locale: `npm run build && npm run start`.)*
+
+### Windows (PowerShell)
+```powershell
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+*(Per verificare la build di produzione in locale: `npm run build; npm run start`.)*
+
+---
+
+## 5. App Android / Desktop nativa in Rust puro
+
+Per compilare o testare la versione nativa in Rust (`android-rust/`) con istruzioni separate per **Linux** e **Windows**, consulta `android-rust/README.md`.
+

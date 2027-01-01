@@ -10,58 +10,133 @@ Versione mobile **100% Rust nativo** basata su:
 
 ---
 
-## 1. Prerequisiti sul tuo PC
+## 1. Setup su Linux (bash)
 
-1. Installa Rust tramite [rustup.rs](https://rustup.rs).
-2. Installa **Android Studio** (con **Android SDK**, **Build-Tools** e **NDK**).
-3. Aggiungi il target ARM64 e `cargo-apk`:
+### Prerequisiti
+1. Installa le librerie di sistema necessarie per compilare e per il test desktop di Slint (esempio Ubuntu/Debian):
+   ```bash
+   sudo apt update
+   sudo apt install -y build-essential pkg-config curl git unzip \
+     libfontconfig1-dev libxkbcommon-dev libwayland-dev \
+     libgl1-mesa-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+   ```
+   *(Su Fedora/Arch installa i pacchetti equivalenti per GCC, `pkg-config`, `fontconfig`, `xkbcommon`, `wayland`, `mesa` e `xcb`.)*
+2. Installa Rust tramite `rustup`:
+   ```bash
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   source "$HOME/.cargo/env"
+   ```
+3. Installa **Android Studio** (oppure i **Command Line Tools** Android) e da **SDK Manager** installa:
+   - **Android SDK Platform 34**
+   - **Android SDK Build-Tools**
+   - **NDK (Side by side)**
+   - **Android SDK Platform-Tools** (`adb`)
+4. Aggiungi il target Android ARM64 e `cargo-apk`:
    ```bash
    rustup target add aarch64-linux-android
    cargo install cargo-apk
    ```
-4. Imposta le variabili d'ambiente:
-   - `ANDROID_HOME` → percorso dell'Android SDK
-   - `ANDROID_NDK_ROOT` → percorso della cartella NDK dentro l'SDK
 
----
+### Variabili d'ambiente Android
+Controlla la versione esatta della cartella NDK dentro `~/Android/Sdk/ndk/` e imposta le variabili:
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/<VERSIONE_NDK>"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+```
+*(Per renderle permanenti puoi aggiungerle in `~/.bashrc` o `~/.zshrc`.)*
 
-## 2. Configura Supabase e Render (a compile-time)
-
-Prima di compilare, esporta le stesse variabili pubbliche già usate su Netlify (senza mai committare la chiave nel repo):
-
+### Configurazione Supabase e Render (compile-time)
+Imposta le stesse variabili pubbliche già usate su Netlify (senza mai committare la chiave nel repo):
 ```bash
 export QB_SUPABASE_URL="https://ckzsscjsqgrwbvgtlhnq.supabase.co"
 export QB_SUPABASE_ANON_KEY="LA_TUA_CHIAVE_ANON_PUBBLICA"
 export QB_API_URL="https://quantobevo.onrender.com"
 ```
+*(Se le lasci vuote, l'app parte comunque in **modalità locale** completa con SQLite.)*
 
-*(Su Windows PowerShell usa `$env:QB_SUPABASE_URL="..."`, ecc. Se le lasci vuote, l'app parte comunque in **modalità locale** completa.)*
-
----
-
-## 3. Test rapido su PC (desktop)
-
-Per provare l'app istantaneamente sul computer prima di compilarla per Android:
-
+### Test rapido su desktop (Linux)
 ```bash
 cd android-rust
 cargo run --release
 ```
 
----
-
-## 4. Compilazione APK Android (release)
-
+### Compilazione e installazione APK Android (Linux)
 ```bash
 cd android-rust
 cargo apk build --release
 ```
-
-L'APK ottimizzato (`opt-level = "s"`, `lto = "thin"`, `strip = true`) viene generato in:
+L'APK ottimizzato viene generato in:
 `target/release/apk/quanto-bevo.apk`
 
-Per installarlo direttamente su un telefono Android collegato via USB (Debug USB attivo):
-
+Per installarlo direttamente su un telefono collegato via USB (con **Debug USB** attivo):
 ```bash
 cargo apk run --release
 ```
+
+---
+
+## 2. Setup su Windows (PowerShell)
+
+### Prerequisiti
+1. Installa **Visual Studio Build Tools** (con il carico di lavoro **"Sviluppo di applicazioni desktop con C++"**) — richiesto da Rust (`msvc`) e dalla compilazione di SQLite bundled.
+2. Installa Rust scaricando e avviando `rustup-init.exe` da [rustup.rs](https://rustup.rs) (accetta il toolchain predefinito `msvc`). Riavvia PowerShell al termine.
+3. Installa **Android Studio** e da **More Actions → SDK Manager** installa:
+   - **Android SDK Platform 34**
+   - **Android SDK Build-Tools**
+   - **NDK (Side by side)**
+   - **Android SDK Platform-Tools** (`adb`)
+4. Aggiungi il target Android ARM64 e `cargo-apk`:
+   ```powershell
+   rustup target add aarch64-linux-android
+   cargo install cargo-apk
+   ```
+
+### Variabili d'ambiente Android
+Controlla la versione esatta della cartella NDK dentro `%LOCALAPPDATA%\Android\Sdk\ndk\` e imposta le variabili nella sessione PowerShell corrente:
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:ANDROID_NDK_ROOT = "$env:ANDROID_HOME\ndk\<VERSIONE_NDK>"
+$env:PATH = "$env:ANDROID_HOME\platform-tools;$env:PATH"
+```
+*(Per renderle permanenti puoi impostarle da **Pannello di controllo → Sistema → Impostazioni di sistema avanzate → Variabili d'ambiente**.)*
+
+### Configurazione Supabase e Render (compile-time)
+Imposta le stesse variabili pubbliche già usate su Netlify (senza mai committare la chiave nel repo):
+```powershell
+$env:QB_SUPABASE_URL = "https://ckzsscjsqgrwbvgtlhnq.supabase.co"
+$env:QB_SUPABASE_ANON_KEY = "LA_TUA_CHIAVE_ANON_PUBBLICA"
+$env:QB_API_URL = "https://quantobevo.onrender.com"
+```
+*(Se le lasci vuote, l'app parte comunque in **modalità locale** completa con SQLite.)*
+
+### Test rapido su desktop (Windows)
+```powershell
+cd android-rust
+cargo run --release
+```
+
+### Compilazione e installazione APK Android (Windows)
+```powershell
+cd android-rust
+cargo apk build --release
+```
+L'APK ottimizzato viene generato in:
+`target\release\apk\quanto-bevo.apk`
+
+Per installarlo direttamente su un telefono collegato via USB (con **Debug USB** attivo):
+```powershell
+cargo apk run --release
+```
+
+---
+
+## 3. Verifica rapida e note utili
+
+- Verifica che il telefono sia visibile prima di `cargo apk run --release`:
+  - **Linux**: `adb devices`
+  - **Windows**: `adb devices`
+- Se cambi le variabili `QB_SUPABASE_*` o `QB_API_URL`, ricompila normalmente: `build.rs` forza automaticamente l'aggiornamento perché osserva quelle tre variabili.
+- La build release usa `opt-level = "s"`, `lto = "thin"`, `codegen-units = 1`, `strip = true` e `panic = "abort"` per ottenere un APK compatto e rapido all'avvio.
