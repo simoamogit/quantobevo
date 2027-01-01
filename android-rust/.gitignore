@@ -1,0 +1,6 @@
+/target
+Cargo.lock
+*.apk
+*.aab
+*.idsig
+.env

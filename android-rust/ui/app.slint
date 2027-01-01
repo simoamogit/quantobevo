@@ -1,0 +1,1510 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+
+export struct LogItem {
+    id: string,
+    amount-text: string,
+    meta: string,
+    is-pod: bool,
+}
+
+export struct DayBar {
+    label: string,
+    water-pct: float,
+    pod-pct: float,
+}
+
+export struct HistoryRow {
+    date-key: string,
+    heading: string,
+    subtitle: string,
+    water-text: string,
+    pod-text: string,
+}
+
+export struct InventoryRow {
+    id: string,
+    flavor: string,
+    qty: int,
+}
+
+export struct FlavorRow {
+    flavor: string,
+    meta: string,
+    avg-ml-text: string,
+}
+
+export struct PodRow {
+    id: string,
+    name: string,
+    dates: string,
+    total-text: string,
+    duration-text: string,
+    rating: int,
+    note: string,
+}
+
+component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <color> bg: #0369a1;
+    in property <color> fg: #ffffff;
+    in property <color> border-col: transparent;
+    in property <length> btn-height: 46px;
+    in property <length> radius: 12px;
+    in property <int> weight: 600;
+    in property <length> font-sz: 14px;
+    callback clicked();
+
+    height: root.btn-height;
+    background: touch.pressed ? root.bg.darker(12%) : root.bg;
+    border-radius: root.radius;
+    border-width: root.border-col == transparent ? 0px : 1px;
+    border-color: root.border-col;
+
+    Text {
+        text: root.label;
+        color: root.fg;
+        font-size: root.font-sz;
+        font-weight: root.weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component ProgressTrack inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <color> track-color: #e2e8f0;
+    in property <color> fill-color: #0284c7;
+
+    height: 8px;
+    border-radius: 4px;
+    background: root.track-color;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: parent.height;
+        width: parent.width * Math.clamp(root.progress, 0.0, 1.0);
+        border-radius: 4px;
+        background: root.fill-color;
+        animate width { duration: 220ms; easing: ease-out; }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Quanto bevo?";
+    preferred-width: 412px;
+    preferred-height: 860px;
+    min-width: 340px;
+    min-height: 600px;
+    background: root.dark-mode ? #0b1117 : #f6f8fa;
+
+    // Theme tokens
+    in-out property <bool> dark-mode: false;
+    property <color> bg-page: root.dark-mode ? #0b1117 : #f6f8fa;
+    property <color> bg-card: root.dark-mode ? #111923 : #ffffff;
+    property <color> bg-subtle: root.dark-mode ? #17212e : #f1f5f9;
+    property <color> border-subtle: root.dark-mode ? #243040 : #e2e8f0;
+    property <color> text-primary: root.dark-mode ? #f8fafc : #0f172a;
+    property <color> text-muted: root.dark-mode ? #94a3b8 : #64748b;
+    property <color> sky-accent: root.dark-mode ? #38bdf8 : #0369a1;
+    property <color> sky-soft: root.dark-mode ? #0c2a3f : #f0f9ff;
+    property <color> sky-text: root.dark-mode ? #bae6fd : #075985;
+    property <color> teal-accent: root.dark-mode ? #2dd4bf : #0f766e;
+    property <color> teal-soft: root.dark-mode ? #0b2c2a : #f0fdfa;
+    property <color> teal-text: root.dark-mode ? #99f6e4 : #115e59;
+
+    // Navigation & auth state
+    in-out property <bool> authenticated: false;
+    in-out property <bool> cloud-configured: false;
+    in-out property <int> active-tab: 0; // 0=Oggi, 1=Storico, 2=Pod, 3=Impostazioni
+    in-out property <int> auth-mode: 0; // 0=Accedi, 1=Registrati, 2=Recupera
+    in-out property <string> login-email-text: "";
+    in-out property <string> login-password-text: "";
+    in-out property <string> user-label: "Modalità locale";
+    in-out property <string> auth-error: "";
+    in-out property <string> auth-notice: "";
+    in-out property <string> toast-text: "";
+    in-out property <int> pending-sync: 0;
+
+    // Date & header
+    in-out property <string> day-heading: "Oggi";
+    in-out property <string> day-subtitle: "Europe/Rome";
+    in-out property <bool> is-today: true;
+
+    // Water card
+    in-out property <string> water-total-num: "0";
+    in-out property <string> water-liters-text: "0,00 L";
+    in-out property <float> water-goal-pct: 0.0;
+    in-out property <string> water-goal-meta: "0% di 2000 ml · Mancano 2000 ml";
+    in-out property <int> bottle-ml: 650;
+    in-out property <int> q1: 150;
+    in-out property <int> q2: 250;
+    in-out property <int> q3: 500;
+    in-out property <int> q4: 750;
+    in-out property <bool> show-custom-water: false;
+
+    // Pod card
+    in-out property <string> active-pod-name: "Pod Air Up #1";
+    in-out property <string> pod-total-num: "0";
+    in-out property <float> pod-target-pct: 0.0;
+    in-out property <string> pod-meta: "Oggi: 0 ml · Appena iniziato";
+    in-out property <string> active-pod-started: "";
+    in-out property <string> active-pod-duration: "";
+    in-out property <bool> show-custom-pod: false;
+    in-out property <bool> show-change-pod: false;
+    in-out property <int> change-pod-rating: 0;
+
+    // Daily note & logs
+    in-out property <string> daily-note-text: "";
+    in-out property <int> log-filter: 0; // 0=Acqua, 1=Pod
+    in property <[LogItem]> water-logs;
+    in property <[LogItem]> pod-logs;
+
+    // History state
+    in-out property <string> hist-month-avg: "0 ml";
+    in-out property <string> hist-year-water: "0,00 L";
+    in-out property <string> hist-best-day: "—";
+    in-out property <string> hist-streak: "0 g";
+    in property <[DayBar]> week-bars;
+    in property <[HistoryRow]> history-rows;
+
+    // Pods view state
+    in property <[InventoryRow]> inventory-rows;
+    in property <[FlavorRow]> flavor-rows;
+    in property <[PodRow]> previous-pods;
+
+    // Settings inputs
+    in-out property <string> pref-goal-text: "2000";
+    in-out property <string> pref-bottle-text: "650";
+    in-out property <string> pref-pod-target-text: "5000";
+    in-out property <string> pref-quick-text: "150, 250, 500, 750";
+
+    // Callbacks
+    callback toggle-theme();
+    callback sign-in(string, string);
+    callback sign-up(string, string);
+    callback reset-password(string);
+    callback enter-local-mode();
+    callback sign-out();
+    callback trigger-sync();
+
+    callback shift-date(int);
+    callback add-water(int, string, bool);
+    callback add-water-custom(string, string, bool);
+    callback add-pod(int, string);
+    callback add-pod-custom(string, string);
+    callback delete-water(string);
+    callback delete-pod-log(string);
+    callback save-daily-note(string);
+    callback change-pod(string, int, string);
+    callback reopen-pod(string);
+    callback delete-pod(string);
+    callback add-inventory(string, string);
+    callback update-inventory(string, int);
+    callback delete-inventory(string);
+    callback search-history(string);
+    callback open-history-day(string);
+    callback save-preferences(string, string, string, string);
+
+    // =========================================================================
+    // LOGIN VIEW
+    // =========================================================================
+    if !root.authenticated: ScrollView {
+        width: 100%;
+        height: 100%;
+        VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+            alignment: center;
+
+            HorizontalLayout {
+                Text {
+                    text: "Quanto bevo?";
+                    color: root.text-primary;
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                ActionButton {
+                    width: 44px;
+                    btn-height: 44px;
+                    label: root.dark-mode ? "☀" : "☾";
+                    bg: root.bg-subtle;
+                    fg: root.text-primary;
+                    clicked => { root.toggle-theme(); }
+                }
+            }
+
+            Rectangle {
+                background: root.bg-card;
+                border-radius: 24px;
+                border-width: 1px;
+                border-color: root.border-subtle;
+
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 14px;
+
+                    Text {
+                        text: "Acqua e pod Air Up,\nal volo in Rust nativo.";
+                        color: root.text-primary;
+                        font-size: 24px;
+                        font-weight: 700;
+                    }
+
+                    Text {
+                        text: root.cloud-configured
+                            ? "Accedi con email e password per sincronizzare con Supabase."
+                            : "Usa la modalità locale (dati SQLite sul dispositivo, zero attesa).";
+                        color: root.text-muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+
+                    if root.auth-error != "": Rectangle {
+                        background: #fef2f2;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: #fecaca;
+                        VerticalLayout {
+                            padding: 10px;
+                            Text {
+                                text: root.auth-error;
+                                color: #991b1b;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    if root.auth-notice != "": Rectangle {
+                        background: #f0fdfa;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: #99f6e4;
+                        VerticalLayout {
+                            padding: 10px;
+                            Text {
+                                text: root.auth-notice;
+                                color: #115e59;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    if root.cloud-configured: VerticalLayout {
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                btn-height: 38px;
+                                label: "Accedi";
+                                bg: root.auth-mode == 0 ? root.text-primary : root.bg-subtle;
+                                fg: root.auth-mode == 0 ? root.bg-card : root.text-muted;
+                                clicked => { root.auth-mode = 0; }
+                            }
+                            ActionButton {
+                                horizontal-stretch: 1;
+                                btn-height: 38px;
+                                label: "Registrati";
+                                bg: root.auth-mode == 1 ? root.text-primary : root.bg-subtle;
+                                fg: root.auth-mode == 1 ? root.bg-card : root.text-muted;
+                                clicked => { root.auth-mode = 1; }
+                            }
+                        }
+
+                        LineEdit {
+                            text <=> root.login-email-text;
+                            placeholder-text: "Email (es. nome@esempio.it)";
+                            height: 44px;
+                        }
+
+                        if root.auth-mode != 2: LineEdit {
+                            text <=> root.login-password-text;
+                            placeholder-text: "Password (min. 6 caratteri)";
+                            input-type: InputType.password;
+                            height: 44px;
+                        }
+
+                        ActionButton {
+                            label: root.auth-mode == 0 ? "Accedi" : (root.auth-mode == 1 ? "Crea account" : "Invia link recupero");
+                            bg: root.text-primary;
+                            fg: root.bg-card;
+                            btn-height: 48px;
+                            clicked => {
+                                if (root.auth-mode == 0) {
+                                    root.sign-in(root.login-email-text, root.login-password-text);
+                                } else if (root.auth-mode == 1) {
+                                    root.sign-up(root.login-email-text, root.login-password-text);
+                                } else {
+                                    root.reset-password(root.login-email-text);
+                                }
+                            }
+                        }
+
+                        if root.auth-mode == 0: TouchArea {
+                            height: 28px;
+                            Text {
+                                text: "Password dimenticata?";
+                                color: root.sky-accent;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            clicked => { root.auth-mode = 2; }
+                        }
+
+                        if root.auth-mode == 2: TouchArea {
+                            height: 28px;
+                            Text {
+                                text: "Torna ad Accedi";
+                                color: root.text-muted;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            clicked => { root.auth-mode = 0; }
+                        }
+                    }
+
+                    ActionButton {
+                        label: "Usa modalità locale";
+                        bg: root.sky-accent;
+                        fg: root.dark-mode ? #082f49 : #ffffff;
+                        btn-height: 48px;
+                        clicked => { root.enter-local-mode(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // AUTHENTICATED SHELL
+    // =========================================================================
+    if root.authenticated: VerticalLayout {
+        width: 100%;
+        height: 100%;
+
+        // Top compact header
+        Rectangle {
+            height: 54px;
+            background: root.bg-card;
+            border-width: 0px;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: root.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 10px;
+                spacing: 8px;
+
+                Text {
+                    text: "Quanto bevo?";
+                    color: root.text-primary;
+                    font-size: 18px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                if root.pending-sync > 0: Text {
+                    text: "· " + root.pending-sync + " in coda";
+                    color: root.sky-accent;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                ActionButton {
+                    width: 40px;
+                    btn-height: 40px;
+                    label: root.dark-mode ? "☀" : "☾";
+                    bg: transparent;
+                    fg: root.text-primary;
+                    clicked => { root.toggle-theme(); }
+                }
+            }
+        }
+
+        // Scrollable main content area
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            // --- TAB 0: OGGI ---
+            if root.active-tab == 0: ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+
+                    // Date switcher row
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ActionButton {
+                            width: 42px;
+                            btn-height: 42px;
+                            label: "‹";
+                            font-sz: 22px;
+                            bg: transparent;
+                            fg: root.text-primary;
+                            clicked => { root.shift-date(-1); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                text: root.day-heading;
+                                color: root.text-primary;
+                                font-size: 22px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: root.day-subtitle;
+                                color: root.text-muted;
+                                font-size: 12px;
+                            }
+                        }
+                        if !root.is-today: ActionButton {
+                            width: 60px;
+                            btn-height: 36px;
+                            label: "Oggi";
+                            font-sz: 12px;
+                            bg: root.bg-subtle;
+                            fg: root.text-primary;
+                            clicked => { root.shift-date(9999); }
+                        }
+                        ActionButton {
+                            width: 42px;
+                            btn-height: 42px;
+                            label: "›";
+                            font-sz: 22px;
+                            bg: transparent;
+                            fg: root.is-today ? root.border-subtle : root.text-primary;
+                            clicked => {
+                                if (!root.is-today) { root.shift-date(1); }
+                            }
+                        }
+                    }
+
+                    // Card 1: Water
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 22px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                Text {
+                                    text: root.is-today ? "Acqua bevuta oggi" : "Acqua della giornata";
+                                    color: root.text-primary;
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: root.water-liters-text;
+                                    color: root.text-muted;
+                                    font-size: 12px;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: root.water-total-num;
+                                    color: root.text-primary;
+                                    font-size: 40px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "ml";
+                                    color: root.text-muted;
+                                    font-size: 18px;
+                                    font-weight: 500;
+                                    vertical-alignment: bottom;
+                                }
+                            }
+
+                            ProgressTrack {
+                                progress: root.water-goal-pct;
+                                track-color: root.bg-subtle;
+                                fill-color: root.water-goal-pct >= 1.0 ? #10b981 : root.sky-accent;
+                            }
+
+                            Text {
+                                text: root.water-goal-meta;
+                                color: root.text-muted;
+                                font-size: 12px;
+                            }
+
+                            // 1-tap Air Up bottle button (water + pod together)
+                            ActionButton {
+                                label: "Borraccia Air Up (+" + root.bottle-ml + " ml)";
+                                bg: root.text-primary;
+                                fg: root.bg-card;
+                                btn-height: 46px;
+                                clicked => { root.add-water(root.bottle-ml, "Borraccia Air Up", true); }
+                            }
+
+                            // Quick add 2x2 grid
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q1 + " ml";
+                                    bg: root.sky-soft;
+                                    fg: root.sky-text;
+                                    clicked => { root.add-water(root.q1, "", false); }
+                                }
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q2 + " ml";
+                                    bg: root.sky-soft;
+                                    fg: root.sky-text;
+                                    clicked => { root.add-water(root.q2, "", false); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q3 + " ml";
+                                    bg: root.sky-soft;
+                                    fg: root.sky-text;
+                                    clicked => { root.add-water(root.q3, "", false); }
+                                }
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q4 + " ml";
+                                    bg: root.sky-soft;
+                                    fg: root.sky-text;
+                                    clicked => { root.add-water(root.q4, "", false); }
+                                }
+                            }
+
+                            ActionButton {
+                                label: root.show-custom-water ? "Chiudi personalizza" : "+ Quantità acqua personalizzata";
+                                bg: root.sky-accent;
+                                fg: root.dark-mode ? #082f49 : #ffffff;
+                                btn-height: 44px;
+                                clicked => { root.show-custom-water = !root.show-custom-water; }
+                            }
+
+                            if root.show-custom-water: VerticalLayout {
+                                spacing: 8px;
+                                cw-amount := LineEdit {
+                                    placeholder-text: "Quantità in ml (es. 350)";
+                                    height: 42px;
+                                }
+                                cw-note := LineEdit {
+                                    placeholder-text: "Nota (facoltativa)";
+                                    height: 42px;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    ActionButton {
+                                        horizontal-stretch: 1;
+                                        label: "Solo acqua";
+                                        bg: root.sky-accent;
+                                        fg: #ffffff;
+                                        btn-height: 42px;
+                                        clicked => {
+                                            root.add-water-custom(cw-amount.text, cw-note.text, false);
+                                            cw-amount.text = "";
+                                            cw-note.text = "";
+                                            root.show-custom-water = false;
+                                        }
+                                    }
+                                    ActionButton {
+                                        horizontal-stretch: 1;
+                                        label: "Acqua + Pod";
+                                        bg: root.teal-accent;
+                                        fg: #ffffff;
+                                        btn-height: 42px;
+                                        clicked => {
+                                            root.add-water-custom(cw-amount.text, cw-note.text, true);
+                                            cw-amount.text = "";
+                                            cw-note.text = "";
+                                            root.show-custom-water = false;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Card 2: Active Air Up Pod
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 22px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            Text {
+                                text: root.active-pod-name;
+                                color: root.text-primary;
+                                font-size: 15px;
+                                font-weight: 600;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: root.pod-total-num;
+                                    color: root.text-primary;
+                                    font-size: 40px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "ml";
+                                    color: root.text-muted;
+                                    font-size: 18px;
+                                    font-weight: 500;
+                                    vertical-alignment: bottom;
+                                }
+                            }
+
+                            ProgressTrack {
+                                progress: root.pod-target-pct;
+                                track-color: root.bg-subtle;
+                                fill-color: root.pod-target-pct >= 1.0 ? #f59e0b : root.teal-accent;
+                            }
+
+                            Text {
+                                text: root.pod-meta;
+                                color: root.text-muted;
+                                font-size: 12px;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q1 + " ml";
+                                    bg: root.teal-soft;
+                                    fg: root.teal-text;
+                                    clicked => { root.add-pod(root.q1, ""); }
+                                }
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q2 + " ml";
+                                    bg: root.teal-soft;
+                                    fg: root.teal-text;
+                                    clicked => { root.add-pod(root.q2, ""); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q3 + " ml";
+                                    bg: root.teal-soft;
+                                    fg: root.teal-text;
+                                    clicked => { root.add-pod(root.q3, ""); }
+                                }
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+" + root.q4 + " ml";
+                                    bg: root.teal-soft;
+                                    fg: root.teal-text;
+                                    clicked => { root.add-pod(root.q4, ""); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "+ Personalizza pod";
+                                    bg: root.teal-accent;
+                                    fg: root.dark-mode ? #042f2e : #ffffff;
+                                    btn-height: 44px;
+                                    clicked => { root.show-custom-pod = !root.show-custom-pod; }
+                                }
+                                ActionButton {
+                                    width: 112px;
+                                    label: "Cambia pod";
+                                    bg: root.bg-card;
+                                    fg: root.text-primary;
+                                    border-col: root.border-subtle;
+                                    btn-height: 44px;
+                                    clicked => { root.show-change-pod = !root.show-change-pod; }
+                                }
+                            }
+
+                            if root.show-custom-pod: VerticalLayout {
+                                spacing: 8px;
+                                cp-amount := LineEdit {
+                                    placeholder-text: "Quantità pod in ml";
+                                    height: 42px;
+                                }
+                                cp-note := LineEdit {
+                                    placeholder-text: "Nota (facoltativa)";
+                                    height: 42px;
+                                }
+                                ActionButton {
+                                    label: "Aggiungi al pod";
+                                    bg: root.teal-accent;
+                                    fg: #ffffff;
+                                    btn-height: 42px;
+                                    clicked => {
+                                        root.add-pod-custom(cp-amount.text, cp-note.text);
+                                        cp-amount.text = "";
+                                        cp-note.text = "";
+                                        root.show-custom-pod = false;
+                                    }
+                                }
+                            }
+
+                            if root.show-change-pod: VerticalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Voto al pod attuale (opzionale): " + root.change-pod-rating + "/5";
+                                    color: root.text-muted;
+                                    font-size: 12px;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for star in [1, 2, 3, 4, 5]: ActionButton {
+                                        horizontal-stretch: 1;
+                                        btn-height: 36px;
+                                        label: star <= root.change-pod-rating ? "★" : "☆";
+                                        bg: star <= root.change-pod-rating ? #fef3c7 : root.bg-subtle;
+                                        fg: star <= root.change-pod-rating ? #b45309 : root.text-muted;
+                                        clicked => { root.change-pod-rating = star; }
+                                    }
+                                }
+                                ch-note := LineEdit {
+                                    placeholder-text: "Nota finale pod attuale";
+                                    height: 40px;
+                                }
+                                ch-name := LineEdit {
+                                    placeholder-text: "Nuovo gusto (es. Limone e menta)";
+                                    height: 42px;
+                                }
+                                ActionButton {
+                                    label: "Conferma cambio pod";
+                                    bg: root.teal-accent;
+                                    fg: #ffffff;
+                                    btn-height: 42px;
+                                    clicked => {
+                                        root.change-pod(ch-name.text, root.change-pod-rating, ch-note.text);
+                                        ch-name.text = "";
+                                        ch-note.text = "";
+                                        root.change-pod-rating = 0;
+                                        root.show-change-pod = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Daily note inline bar
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            note-input := LineEdit {
+                                horizontal-stretch: 1;
+                                text <=> root.daily-note-text;
+                                placeholder-text: "Nota della giornata…";
+                                height: 40px;
+                            }
+                            ActionButton {
+                                width: 72px;
+                                btn-height: 40px;
+                                label: "Salva";
+                                bg: root.text-primary;
+                                fg: root.bg-card;
+                                clicked => { root.save-daily-note(note-input.text); }
+                            }
+                        }
+                    }
+
+                    // Segmented logs list
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "Registrazioni";
+                            color: root.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        ActionButton {
+                            width: 82px;
+                            btn-height: 36px;
+                            label: "Acqua (" + root.water-logs.length + ")";
+                            font-sz: 12px;
+                            bg: root.log-filter == 0 ? root.text-primary : root.bg-subtle;
+                            fg: root.log-filter == 0 ? root.bg-card : root.text-muted;
+                            clicked => { root.log-filter = 0; }
+                        }
+                        ActionButton {
+                            width: 72px;
+                            btn-height: 36px;
+                            label: "Pod (" + root.pod-logs.length + ")";
+                            font-sz: 12px;
+                            bg: root.log-filter == 1 ? root.text-primary : root.bg-subtle;
+                            fg: root.log-filter == 1 ? root.bg-card : root.text-muted;
+                            clicked => { root.log-filter = 1; }
+                        }
+                    }
+
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 18px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+
+                            if root.log-filter == 0 && root.water-logs.length == 0: Text {
+                                text: "Nessuna acqua registrata in questa giornata.";
+                                color: root.text-muted;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                            }
+
+                            if root.log-filter == 0: VerticalLayout {
+                                for item in root.water-logs: HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 8px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: item.amount-text;
+                                            color: root.text-primary;
+                                            font-size: 15px;
+                                            font-weight: 700;
+                                        }
+                                        Text {
+                                            text: item.meta;
+                                            color: root.text-muted;
+                                            font-size: 12px;
+                                        }
+                                    }
+                                    ActionButton {
+                                        width: 40px;
+                                        btn-height: 40px;
+                                        label: "✕";
+                                        bg: transparent;
+                                        fg: #e11d48;
+                                        clicked => { root.delete-water(item.id); }
+                                    }
+                                }
+                            }
+
+                            if root.log-filter == 1 && root.pod-logs.length == 0: Text {
+                                text: "Nessun consumo pod in questa giornata.";
+                                color: root.text-muted;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                            }
+
+                            if root.log-filter == 1: VerticalLayout {
+                                for item in root.pod-logs: HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 8px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: item.amount-text;
+                                            color: root.text-primary;
+                                            font-size: 15px;
+                                            font-weight: 700;
+                                        }
+                                        Text {
+                                            text: item.meta;
+                                            color: root.text-muted;
+                                            font-size: 12px;
+                                        }
+                                    }
+                                    ActionButton {
+                                        width: 40px;
+                                        btn-height: 40px;
+                                        label: "✕";
+                                        bg: transparent;
+                                        fg: #e11d48;
+                                        clicked => { root.delete-pod-log(item.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- TAB 1: STORICO ---
+            if root.active-tab == 1: ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+
+                    Text {
+                        text: "Storico e andamento";
+                        color: root.text-primary;
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+
+                    // Key stats 2x2
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: root.bg-card;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            border-color: root.border-subtle;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text { text: "Media mese"; color: root.text-muted; font-size: 11px; }
+                                Text { text: root.hist-month-avg; color: root.text-primary; font-size: 18px; font-weight: 700; }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: root.bg-card;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            border-color: root.border-subtle;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text { text: "Totale anno"; color: root.text-muted; font-size: 11px; }
+                                Text { text: root.hist-year-water; color: root.sky-accent; font-size: 18px; font-weight: 700; }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: root.bg-card;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            border-color: root.border-subtle;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text { text: "Giorno migliore"; color: root.text-muted; font-size: 11px; }
+                                Text { text: root.hist-best-day; color: root.text-primary; font-size: 18px; font-weight: 700; }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: root.bg-card;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            border-color: root.border-subtle;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text { text: "Serie obiettivo"; color: root.text-muted; font-size: 11px; }
+                                Text { text: root.hist-streak; color: root.teal-accent; font-size: 18px; font-weight: 700; }
+                            }
+                        }
+                    }
+
+                    // 7-day bar chart
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 20px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+                            Text {
+                                text: "Ultimi 7 giorni · Acqua e Pod";
+                                color: root.text-primary;
+                                font-size: 14px;
+                                font-weight: 600;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                height: 120px;
+                                for bar in root.week-bars: VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        vertical-stretch: 1;
+                                        spacing: 3px;
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 10px;
+                                            height: 100%;
+                                            Rectangle {
+                                                y: parent.height * (1.0 - Math.clamp(bar.water-pct, 0.0, 1.0));
+                                                height: parent.height * Math.clamp(bar.water-pct, 0.0, 1.0);
+                                                width: parent.width;
+                                                background: root.sky-accent;
+                                                border-radius: 4px;
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: 10px;
+                                            height: 100%;
+                                            Rectangle {
+                                                y: parent.height * (1.0 - Math.clamp(bar.pod-pct, 0.0, 1.0));
+                                                height: parent.height * Math.clamp(bar.pod-pct, 0.0, 1.0);
+                                                width: parent.width;
+                                                background: root.teal-accent;
+                                                border-radius: 4px;
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: bar.label;
+                                        color: root.text-muted;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    hist-search := LineEdit {
+                        placeholder-text: "Cerca nelle note…";
+                        height: 42px;
+                        edited(t) => { root.search-history(t); }
+                    }
+
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 18px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            if root.history-rows.length == 0: Text {
+                                text: "Nessuna giornata salvata finora.";
+                                color: root.text-muted;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                            }
+                            for row in root.history-rows: TouchArea {
+                                height: 58px;
+                                clicked => { root.open-history-day(row.date-key); }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: row.heading; color: root.text-primary; font-size: 14px; font-weight: 600; }
+                                        Text { text: row.subtitle; color: root.text-muted; font-size: 11px; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Text { text: row.water-text; color: root.sky-accent; font-size: 13px; font-weight: 700; horizontal-alignment: right; }
+                                        Text { text: row.pod-text; color: root.teal-accent; font-size: 12px; horizontal-alignment: right; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- TAB 2: POD ---
+            if root.active-tab == 2: ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+
+                    Text {
+                        text: "Pod Air Up";
+                        color: root.text-primary;
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+
+                    // Active pod summary
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 20px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 8px;
+                            Text { text: "In uso adesso"; color: root.teal-accent; font-size: 12px; font-weight: 600; }
+                            Text { text: root.active-pod-name; color: root.text-primary; font-size: 19px; font-weight: 700; }
+                            ProgressTrack {
+                                progress: root.pod-target-pct;
+                                track-color: root.bg-subtle;
+                                fill-color: root.teal-accent;
+                            }
+                            Text { text: root.pod-total-num + " ml · " + root.active-pod-duration; color: root.text-muted; font-size: 13px; }
+                        }
+                    }
+
+                    // Inventory section
+                    Text {
+                        text: "Scorta pod a casa";
+                        color: root.text-primary;
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 18px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                inv-flavor := LineEdit {
+                                    horizontal-stretch: 1;
+                                    placeholder-text: "Gusto (es. Pesca)";
+                                    height: 40px;
+                                }
+                                inv-qty := LineEdit {
+                                    width: 52px;
+                                    text: "1";
+                                    height: 40px;
+                                }
+                                ActionButton {
+                                    width: 82px;
+                                    btn-height: 40px;
+                                    label: "Aggiungi";
+                                    bg: root.teal-accent;
+                                    fg: #ffffff;
+                                    clicked => {
+                                        root.add-inventory(inv-flavor.text, inv-qty.text);
+                                        inv-flavor.text = "";
+                                        inv-qty.text = "1";
+                                    }
+                                }
+                            }
+                            for item in root.inventory-rows: HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: item.flavor;
+                                    color: root.text-primary;
+                                    font-size: 14px;
+                                    vertical-alignment: center;
+                                }
+                                ActionButton {
+                                    width: 36px;
+                                    btn-height: 36px;
+                                    label: "−";
+                                    bg: root.bg-subtle;
+                                    fg: root.text-primary;
+                                    clicked => { root.update-inventory(item.flavor, Math.max(0, item.qty - 1)); }
+                                }
+                                Text {
+                                    width: 28px;
+                                    text: item.qty;
+                                    color: root.text-primary;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                ActionButton {
+                                    width: 36px;
+                                    btn-height: 36px;
+                                    label: "+";
+                                    bg: root.bg-subtle;
+                                    fg: root.text-primary;
+                                    clicked => { root.update-inventory(item.flavor, item.qty + 1); }
+                                }
+                                ActionButton {
+                                    width: 36px;
+                                    btn-height: 36px;
+                                    label: "✕";
+                                    bg: transparent;
+                                    fg: #e11d48;
+                                    clicked => { root.delete-inventory(item.id); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Flavor stats
+                    if root.flavor-rows.length > 0: VerticalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "Resa media per gusto";
+                            color: root.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                        Rectangle {
+                            background: root.bg-card;
+                            border-radius: 18px;
+                            border-width: 1px;
+                            border-color: root.border-subtle;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                for f in root.flavor-rows: HorizontalLayout {
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text { text: f.flavor; color: root.text-primary; font-size: 14px; font-weight: 600; }
+                                        Text { text: f.meta; color: root.text-muted; font-size: 11px; }
+                                    }
+                                    Text { text: f.avg-ml-text; color: root.teal-accent; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Previous pods archive
+                    Text {
+                        text: "Pod precedenti (" + root.previous-pods.length + ")";
+                        color: root.text-primary;
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 18px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            if root.previous-pods.length == 0: Text {
+                                text: "Quando cambierai pod, quello concluso resterà qui.";
+                                color: root.text-muted;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                            }
+                            for pod in root.previous-pods: HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: pod.name + (pod.rating > 0 ? " · " + pod.rating + "/5★" : "");
+                                        color: root.text-primary;
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                    }
+                                    Text { text: pod.total-text + " · " + pod.duration-text; color: root.teal-accent; font-size: 12px; }
+                                    if pod.note != "": Text { text: pod.note; color: root.text-muted; font-size: 11px; }
+                                }
+                                ActionButton {
+                                    width: 66px;
+                                    btn-height: 36px;
+                                    label: "Riapri";
+                                    font-sz: 12px;
+                                    bg: root.teal-soft;
+                                    fg: root.teal-text;
+                                    clicked => { root.reopen-pod(pod.id); }
+                                }
+                                ActionButton {
+                                    width: 36px;
+                                    btn-height: 36px;
+                                    label: "✕";
+                                    bg: transparent;
+                                    fg: #e11d48;
+                                    clicked => { root.delete-pod(pod.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- TAB 3: IMPOSTAZIONI ---
+            if root.active-tab == 3: ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+
+                    Text {
+                        text: "Impostazioni";
+                        color: root.text-primary;
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 20px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+                            Text { text: "Obiettivi e bottoni rapidi"; color: root.text-primary; font-size: 15px; font-weight: 700; }
+
+                            Text { text: "Obiettivo giornaliero (ml)"; color: root.text-muted; font-size: 12px; }
+                            p-goal := LineEdit { text <=> root.pref-goal-text; height: 42px; }
+
+                            Text { text: "Capacità borraccia Air Up (ml)"; color: root.text-muted; font-size: 12px; }
+                            p-bottle := LineEdit { text <=> root.pref-bottle-text; height: 42px; }
+
+                            Text { text: "Soglia stimata pod (ml)"; color: root.text-muted; font-size: 12px; }
+                            p-pod := LineEdit { text <=> root.pref-pod-target-text; height: 42px; }
+
+                            Text { text: "Bottoni rapidi (ml separati da virgola)"; color: root.text-muted; font-size: 12px; }
+                            p-quick := LineEdit { text <=> root.pref-quick-text; height: 42px; }
+
+                            ActionButton {
+                                label: "Salva preferenze";
+                                bg: root.sky-accent;
+                                fg: root.dark-mode ? #082f49 : #ffffff;
+                                clicked => { root.save-preferences(p-goal.text, p-bottle.text, p-pod.text, p-quick.text); }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        background: root.bg-card;
+                        border-radius: 20px;
+                        border-width: 1px;
+                        border-color: root.border-subtle;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+                            Text { text: "Account e sync"; color: root.text-primary; font-size: 15px; font-weight: 700; }
+                            Text { text: root.user-label; color: root.text-muted; font-size: 13px; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "Sincronizza ora";
+                                    bg: root.bg-subtle;
+                                    fg: root.text-primary;
+                                    clicked => { root.trigger-sync(); }
+                                }
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    label: "Esci";
+                                    bg: #fef2f2;
+                                    fg: #b91c1c;
+                                    clicked => { root.sign-out(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Toast banner
+            if root.toast-text != "": Rectangle {
+                x: 20px;
+                y: parent.height - 52px;
+                width: parent.width - 40px;
+                height: 40px;
+                border-radius: 14px;
+                background: root.dark-mode ? #f1f5f9 : #0f172a;
+                Text {
+                    text: root.toast-text;
+                    color: root.dark-mode ? #0f172a : #ffffff;
+                    font-size: 13px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Bottom 4-tab mobile navigation bar
+        Rectangle {
+            height: 60px;
+            background: root.bg-card;
+
+            Rectangle {
+                y: 0px;
+                width: 100%;
+                height: 1px;
+                background: root.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding: 4px;
+                ActionButton {
+                    horizontal-stretch: 1;
+                    btn-height: 52px;
+                    label: "Oggi";
+                    font-sz: 12px;
+                    bg: transparent;
+                    fg: root.active-tab == 0 ? root.sky-accent : root.text-muted;
+                    weight: root.active-tab == 0 ? 700 : 500;
+                    clicked => { root.active-tab = 0; }
+                }
+                ActionButton {
+                    horizontal-stretch: 1;
+                    btn-height: 52px;
+                    label: "Storico";
+                    font-sz: 12px;
+                    bg: transparent;
+                    fg: root.active-tab == 1 ? root.sky-accent : root.text-muted;
+                    weight: root.active-tab == 1 ? 700 : 500;
+                    clicked => { root.active-tab = 1; }
+                }
+                ActionButton {
+                    horizontal-stretch: 1;
+                    btn-height: 52px;
+                    label: "Pod";
+                    font-sz: 12px;
+                    bg: transparent;
+                    fg: root.active-tab == 2 ? root.teal-accent : root.text-muted;
+                    weight: root.active-tab == 2 ? 700 : 500;
+                    clicked => { root.active-tab = 2; }
+                }
+                ActionButton {
+                    horizontal-stretch: 1;
+                    btn-height: 52px;
+                    label: "Imposta";
+                    font-sz: 12px;
+                    bg: transparent;
+                    fg: root.active-tab == 3 ? root.sky-accent : root.text-muted;
+                    weight: root.active-tab == 3 ? 700 : 500;
+                    clicked => { root.active-tab = 3; }
+                }
+            }
+        }
+    }
+}
